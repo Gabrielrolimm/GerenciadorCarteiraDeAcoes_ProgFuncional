@@ -1,25 +1,23 @@
 (ns gcamg.core
-  (:require [clojure.tools.cli :refer [parse-opts]])
-  (:gen-class))
-
-;; (defn- valores-em [arg]
-;;   (cond
-;;     (.startsWith arg "--de=")
-;;       {:de (subs arg 5)}
-;;     (.startsWith arg "--para=")
-;;       {:para (subs arg 7)}
-;;     :else {}
-;;   )
-;; )
-
-(def opcoes-do-programa
-  [["-d" "--de moeda base" "moeda base para converter" :default "eur"]
-  ["-p" "--para moeda de destino" "moeda qual quero saber o valor"]]
-)
-
-(defn -main
-  "Autoria Yasmin Melo e Gabriel Rolim. Plágio é crime."
-  [& args]
-  (println "Aplicação rodando...")
-  (prn "os argumentos são:" (:options (parse-opts args opcoes-do-programa)))
-)
+  (:require [gcamg.transacoes :as transacoes])
+   (:gen-class))
+  
+  (defn -main [& args]
+  
+    (transacoes/registrar-transacao
+     {:tipo :compra
+      :ticker "PETR4"
+      :quantidade 10})
+  
+    (transacoes/registrar-transacao
+     {:tipo :venda
+      :ticker "VALE3"
+      :quantidade 5})
+  
+    (println (transacoes/listar-transacoes))
+    (println "Pode vender 5 PETR4?"
+             (transacoes/pode-vender? "PETR4" 5))
+  
+    (println "Pode vender 15 PETR4?"
+             (transacoes/pode-vender? "PETR4" 15)))
+  
