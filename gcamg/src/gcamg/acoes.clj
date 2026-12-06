@@ -1,5 +1,7 @@
 (ns gcamg.acoes
-  (:require [clj-http.client :as http]))
+  (:require [clj-http.client :as http])
+   (:require [gcamg.transacoes :as transacoes])
+   (:gen-class))
 
 (defn buscar-acao [ticker]
   (let [resposta
@@ -21,3 +23,14 @@
    :preco-abertura (:regularMarketOpen acao)
    :preco-fechamento (:regularMarketPreviousClose acao)
    :horario (:regularMarketTime acao)})
+
+
+(defn buscar-preco-atual [ticker]
+  (:ultimo-preco
+   (organizar-dados (buscar-acao ticker))))
+
+(defn buscar-precos-carteira [tickers]
+  (into {}
+        (map (fn [ticker]
+               [ticker (buscar-preco-atual ticker)])
+             tickers)))
