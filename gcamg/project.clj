@@ -10,8 +10,9 @@
                  [compojure "1.7.1"]
                  [ring/ring-core "1.12.2"]
                  [ring/ring-jetty-adapter "1.12.2"]
-                 [ring/ring-defaults "0.3.2"]]
-  :main ^:skip-aot gcamg.core
+                 [ring/ring-defaults "0.3.2"]
+                 [ring/ring-json "0.5.1"]]
+  :main ^:skip-aot gcamg.principal
   :plugins [[lein-ring "0.12.6"]]
   :ring {:handler gcamg.core/app}
   :target-path "target/%s"

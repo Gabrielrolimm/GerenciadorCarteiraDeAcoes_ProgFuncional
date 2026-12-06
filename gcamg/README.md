@@ -1,44 +1,47 @@
-# gcamg
+# Gerenciador de Carteira de Ações (gcamg)
 
-FIXME: description
+Aplicação em Clojure composta por:
 
-## Installation
+- **Back-end** (`gcamg.core`, `gcamg.transacoes`, `gcamg.db`, `gcamg.acoes`):
+  API HTTP com Compojure/Ring que troca dados em JSON, guarda as transações
+  em memória (átomo com uma lista de mapas) e consulta cotações na API
+  externa [brapi](https://brapi.dev).
+- **Front-end** (`gcamg.frontend`): interface de linha de comando que
+  funciona como cliente da API, via HTTP e JSON.
 
-Download from http://example.com/FIXME.
+## Como executar
 
-## Usage
+1. Defina a chave da brapi como variável de ambiente:
 
-FIXME: explanation
+   ```bash
+   export BRAPI_API_KEY="sua-chave-aqui"
+   ```
 
-    $ java -jar gcamg-0.1.0-standalone.jar [args]
+2. Na pasta do projeto, rode:
 
-## Options
+   ```bash
+   lein run
+   ```
 
-FIXME: listing of options this app accepts.
+   Esse comando sobe a API na porta 3000 e abre o menu no mesmo terminal.
+   Ao escolher a opção 0 (Sair), a API é encerrada junto.
 
-## Examples
+## Operações do menu
 
-...
+| Opção | Operação | Rota da API |
+|---|---|---|
+| 1 | Consultar dados de uma ação | `GET /acoes/:ticker` |
+| 2 | Registrar compra | `POST /compras` |
+| 3 | Registrar venda | `POST /vendas` |
+| 4 | Extrato de transações por período | `GET /transacoes?inicio=AAAA-MM-DD&fim=AAAA-MM-DD` |
+| 5 | Saldo da carteira | `GET /saldo` |
 
-### Bugs
+Datas no formato `AAAA-MM-DD` (apertar Enter usa a data de hoje).
 
-...
+Ações para teste: PETR4, VALE3, ITUB4, MGLU3, BBAS3, WEGE3.
 
-### Any Other Sections
-### That You Think
-### Might be Useful
+## Executar só a API (opcional)
 
-## License
-
-Copyright © 2026 FIXME
-
-This program and the accompanying materials are made available under the
-terms of the Eclipse Public License 2.0 which is available at
-http://www.eclipse.org/legal/epl-2.0.
-
-This Source Code may also be made available under the following Secondary
-Licenses when the conditions for such availability set forth in the Eclipse
-Public License, v. 2.0 are satisfied: GNU General Public License as published by
-the Free Software Foundation, either version 2 of the License, or (at your
-option) any later version, with the GNU Classpath Exception which is available
-at https://www.gnu.org/software/classpath/license.html.
+```bash
+lein ring server-headless
+```

@@ -1,101 +1,77 @@
 (ns gcamg.transacoes
   (:require [clojure.string :as string]))
 
-(def transacoes (atom '()))
-
-(defn listar-transacoes []
-  @transacoes)
-
-
-(defn calcular-qnt-acoes [ticker]
+(defn calcular-qnt-acoes [transacoes ticker]
   (reduce +
           (map (fn [transacao]
                  (if (= (:tipo transacao) :compra)
                    (:quantidade transacao)
                    (- (:quantidade transacao))))
-               (filter #(= (:ticker %) ticker)
-                       @transacoes))))
+               (filter #(= (:ticker %) ticker) transacoes))))
 
+(defn calcular-saldo-carteira [transacoes]
+  (into {}
+        (map (fn [ticker]
+               [ticker (calcular-qnt-acoes transacoes ticker)])
+             (set (map :ticker transacoes)))))
 
-(defn calcular-saldo-carteira []
-  (let [tickers (set (map :ticker @transacoes))]
-    (into {}
-          (map (fn [ticker]
-                 [ticker (calcular-qnt-acoes ticker)])
-               tickers))))
+(defn calcular-valor-por-acao [saldo precos]
+  (into {}
+        (map (fn [[ticker quantidade]]
+               [ticker {:quantidade  quantidade
+                        :preco-atual (get precos ticker 0)
+                        :valor-total (* quantidade (get precos ticker 0))}])
+             saldo)))
 
-(defn calcular-valor-total-carteira [precos]
+(defn calcular-valor-total-carteira [saldo precos]
   (reduce +
           (map (fn [[ticker quantidade]]
                  (* quantidade (get precos ticker 0)))
-               (calcular-saldo-carteira))))
+               saldo)))
 
-(defn pode-vender? [ticker quantidade]
-  (and
-   (pos? quantidade)
-   (>= (calcular-qnt-acoes ticker) quantidade)))
+(defn data-valida? [data]
+  (and (string? data)
+       (try
+         (java.time.LocalDate/parse data)
+         true
+         (catch java.time.format.DateTimeParseException _
+           false))))
 
-
-
-(defn registrar-transacao [transacao]
-  (let [ticker (:ticker transacao)
-        tipo (:tipo transacao)
+;; devolve a mensagem de erro, ou nil se a transação for válida
+(defn validar [transacao historico]
+  (let [ticker     (:ticker transacao)
+        tipo       (:tipo transacao)
         quantidade (:quantidade transacao)]
     (cond
-      ;; verifica se o ticker é uma string não vazia
-      (not (and (string? ticker)
-                (not (clojure.string/blank? ticker))))
-      {:sucesso false
-       :mensagem "Ticker invalido."}
+      (or (not (string? ticker)) (string/blank? ticker))
+      "Ticker invalido."
 
-      ;; verifica se a quantidade é numérica
       (not (number? quantidade))
-      {:sucesso false
-       :mensagem "Quantidade deve ser um numero."}
+      "Quantidade deve ser um numero."
 
-      ;; verifica se a quantidade é positiva
       (not (pos? quantidade))
-      {:sucesso false
-       :mensagem "A quantidade deve ser positiva."}
+      "A quantidade deve ser positiva."
 
-      ;; registra uma compra
-      (= tipo :compra)
-      (do
-        (swap! transacoes conj
-               (assoc transacao :data (java.util.Date.)))
-        {:sucesso true
-         :mensagem "Compra registrada com sucesso!"})
+      (not (data-valida? (:data transacao)))
+      "Data invalida. Use o formato AAAA-MM-DD."
 
-      ;; registra uma venda
-      (= tipo :venda)
-      (if (pode-vender? ticker quantidade)
-        (do
-          (swap! transacoes conj
-                 (assoc transacao :data (java.util.Date.)))
-          {:sucesso true
-           :mensagem "Venda registrada com sucesso!"})
-        {:sucesso false
-         :mensagem "Quantidade insuficiente de acoes."})
+      (not (contains? #{:compra :venda} tipo))
+      "Tipo de transacao invalido."
 
-      ;; tipo inválido
-      :else
-      {:sucesso false
-       :mensagem "Tipo de transacao invalido."})))
+      (and (= tipo :venda)
+           (< (calcular-qnt-acoes historico ticker) quantidade))
+      "Quantidade insuficiente de acoes."
 
+      :else nil)))
 
-(defn listar-transacoes-periodo [data-inicial data-final]
-  (filter (fn [transacao]
-              (and
-               (not (.before (:data transacao) data-inicial))
-               (not (.after (:data transacao) data-final))))
-            @transacoes))
+(defn completar-transacao [transacao preco]
+  (assoc transacao
+         :preco preco
+         :valor-total (* preco (:quantidade transacao))))
 
-(defn calcular-valor-por-acao [precos]
-  (into {}
-        (map (fn [[ticker quantidade]]
-               [ticker
-                {:quantidade quantidade
-                 :preco-atual (get precos ticker 0)
-                 :valor-total (* quantidade
-                                 (get precos ticker 0))}])
-             (calcular-saldo-carteira))))
+(defn transacoes-no-periodo [transacoes inicio fim]
+  (sort-by :data
+           (filter (fn [transacao]
+                     (and (>= (compare (:data transacao) inicio) 0)
+                          (<= (compare (:data transacao) fim) 0)))
+                   transacoes)))

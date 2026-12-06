@@ -1,14 +1,17 @@
 (ns gcamg.acoes
   (:require [clj-http.client :as http])
-   (:require [gcamg.transacoes :as transacoes])
-   (:gen-class))
+  (:gen-class))
+
+(defn cabecalhos []
+  (if-let [chave (System/getenv "BRAPI_API_KEY")]
+    {"Authorization" (str "Bearer " chave)}
+    {}))
 
 (defn buscar-acao [ticker]
   (let [resposta
         (http/get
          (str "https://brapi.dev/api/quote/" ticker)
-         {:headers {"Authorization"
-                    (str "Bearer " (System/getenv "BRAPI_API_KEY"))}
+         {:headers (cabecalhos)
           :as :json
           :accept :json
           :throw-exceptions false})]
@@ -23,7 +26,6 @@
    :preco-abertura (:regularMarketOpen acao)
    :preco-fechamento (:regularMarketPreviousClose acao)
    :horario (:regularMarketTime acao)})
-
 
 (defn buscar-preco-atual [ticker]
   (:ultimo-preco

@@ -1,109 +1,79 @@
 (ns gcamg.core
   (:require [gcamg.transacoes :as transacoes]
             [gcamg.acoes :as acoes]
+            [gcamg.db :as db]
             [compojure.core :refer :all]
             [compojure.route :as route]
             [cheshire.core :as json]
             [ring.middleware.defaults :refer [wrap-defaults
-                                              site-defaults]])
+                                              api-defaults]]
+            [ring.middleware.json :refer [wrap-json-body]])
   (:gen-class))
 
-
-(defn exibir-carteira [posicoes valor-total]
-  (println "\n========== MINHA CARTEIRA ==========\n")
-
-  (run!
-   println
-   (map (fn [[ticker dados]]
-          (str "Acao: " ticker
-               "\nQuantidade: " (:quantidade dados)
-               "\nCotacao atual: R$ " (:preco-atual dados)
-               "\nValor da posicao: R$ " (:valor-total dados)
-               "\n"))
-        posicoes))
-
-  (println "====================================")
-  (println "PATRIMoNIO TOTAL: R$" valor-total)
-  (println "===================================="))
+(defn como-json [conteudo & [status]]
+  {:status (or status 200)
+   :headers {"Content-Type" "application/json; charset=utf-8"}
+   :body (json/generate-string conteudo)})
 
 (defn acao-como-json [ticker]
-  (let [acao (acoes/buscar-acao ticker)
-        dados (acoes/organizar-dados acao)]
-    {:headers {"Content-Type" "application/json; charset=utf-8"}
-     :body (json/generate-string dados)}))
+  (let [acao (acoes/buscar-acao ticker)]
+    (if (nil? acao)
+      (como-json {:mensagem "Acao nao encontrada."} 404)
+      (como-json (acoes/organizar-dados acao)))))
+
+(defn saldo-como-json []
+  (let [saldo  (transacoes/calcular-saldo-carteira (db/transacoes))
+        precos (acoes/buscar-precos-carteira (keys saldo))]
+    (como-json {:posicoes    (transacoes/calcular-valor-por-acao saldo precos)
+                :valor-total (transacoes/calcular-valor-total-carteira saldo precos)})))
+
+(defn extrato-como-json [filtros]
+  (let [inicio (:inicio filtros)
+        fim    (:fim filtros)]
+    (if (and (transacoes/data-valida? inicio)
+             (transacoes/data-valida? fim))
+      (como-json {:transacoes (transacoes/transacoes-no-periodo
+                               (db/transacoes) inicio fim)})
+;; a essa altura a vontade era que a mensagem de erro fosse: ANIMAL AINDA NAO ENTENDEU QUE TEM QUE SER AAAA-MM-DD???
+      (como-json {:mensagem "Informe uma data válida para inicio e fim, no formato AAAA-MM-DD."} 422))))
+
+(defn registrar-como-json [tipo dados]
+  (let [transacao {:tipo tipo
+                   :ticker (:ticker dados)
+                   :quantidade (:quantidade dados)
+                   :data (:data dados)}
+        erro (transacoes/validar transacao (db/transacoes))]
+    (if erro
+      (como-json {:sucesso false :mensagem erro} 422)
+      (let [preco (acoes/buscar-preco-atual (:ticker transacao))]
+        (if (nil? preco)
+          (como-json {:sucesso false :mensagem "Acao nao encontrada."} 404)
+          (como-json {:sucesso true
+                      :transacao (db/registrar
+                                  (transacoes/completar-transacao transacao preco))}
+                     201))))))
 
 (defroutes app-routes
   (GET "/" []
     "Gerenciador de Carteira de Ações funcionando!")
-  
+
   (GET "/acoes/:ticker" [ticker]
-    (acao-como-json ticker)) 
-  
+    (acao-como-json ticker))
+
+  (GET "/saldo" []
+    (saldo-como-json))
+
+  (GET "/transacoes" {filtros :params}
+  (extrato-como-json filtros))
+
   (POST "/compras" requisicao
-    (let [dados (json/parse-string
-                 (slurp (:body requisicao))
-                 true)
-          resultado (transacoes/registrar-transacao
-                     {:tipo :compra
-                      :ticker (:ticker dados)
-                      :quantidade (:quantidade dados)})]
-      {:status (if (:sucesso resultado) 201 400)
-       :headers {"Content-Type" "application/json; charset=utf-8"}
-       :body (json/generate-string resultado)}))
-  
+    (registrar-como-json :compra (:body requisicao)))
+
   (POST "/vendas" requisicao
-    (let [dados (json/parse-string
-                 (slurp (:body requisicao))
-                 true)
-          resultado (transacoes/registrar-transacao
-                     {:tipo :venda
-                      :ticker (:ticker dados)
-                      :quantidade (:quantidade dados)})]
-      {:status (if (:sucesso resultado) 201 400)
-       :headers {"Content-Type" "application/json; charset=utf-8"}
-       :body (json/generate-string resultado)}))
+    (registrar-como-json :venda (:body requisicao)))
 
   (route/not-found "Recurso não encontrado"))
 
 (def app
-  (wrap-defaults app-routes
-                 (assoc site-defaults :security false)))
-
-  (defn -main [& args]
-  
-    (transacoes/registrar-transacao
-     {:tipo :compra
-      :ticker "PETR4"
-      :quantidade 10})
-  
-    (transacoes/registrar-transacao
-     {:tipo :venda
-      :ticker "PETR4"
-      :quantidade 5})
-  
-    (transacoes/registrar-transacao
-     {:tipo :venda
-      :ticker "PETR4"
-      :quantidade 10})
-    
-    (transacoes/registrar-transacao
-     {:tipo :transferencia
-      :ticker "PETR4"
-      :quantidade 2})
-    
-    (println "Extrato:")
-    (println
-     (transacoes/listar-transacoes-periodo
-      (java.util.Date. 126 11 1)
-      (java.util.Date. 126 11 31)))
-  
-    (let [saldo (transacoes/calcular-saldo-carteira)
-          tickers (keys saldo)
-          precos (acoes/buscar-precos-carteira tickers)
-          posicoes (transacoes/calcular-valor-por-acao precos)
-          valor-total (transacoes/calcular-valor-total-carteira precos)]
-      
-      (transacoes/calcular-valor-por-acao precos)
-      (exibir-carteira posicoes valor-total)
-    
-      ))
+  (-> (wrap-defaults app-routes api-defaults)
+      (wrap-json-body {:keywords? true})))
