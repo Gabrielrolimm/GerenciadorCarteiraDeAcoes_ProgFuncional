@@ -42,31 +42,45 @@
         tipo (:tipo transacao)
         quantidade (:quantidade transacao)]
     (cond
-      ;;verifica se o ticker é uma string não vazia
-       (not (and (string? ticker)
+      ;; verifica se o ticker é uma string não vazia
+      (not (and (string? ticker)
                 (not (clojure.string/blank? ticker))))
-      (println "Erro: ticker invalido.")
-      
-      ;;verifica a quantidade é numerica e positiva
+      {:sucesso false
+       :mensagem "Ticker invalido."}
+
+      ;; verifica se a quantidade é numérica
       (not (number? quantidade))
-      (println "Erro: quantidade deve ser um numero.")
+      {:sucesso false
+       :mensagem "Quantidade deve ser um numero."}
 
+      ;; verifica se a quantidade é positiva
       (not (pos? quantidade))
-      (println "Erro: a quantidade deve ser positiva.")
+      {:sucesso false
+       :mensagem "A quantidade deve ser positiva."}
 
-      ;;verifica se o tipo é compra ou venda
+      ;; registra uma compra
       (= tipo :compra)
-      (swap! transacoes conj
-             (assoc transacao :data (java.util.Date.)))
-
-      (= tipo :venda)
-      (if (pode-vender? ticker quantidade) 
+      (do
         (swap! transacoes conj
                (assoc transacao :data (java.util.Date.)))
-        (println "Erro: quantidade insuficiente de acoes."))
+        {:sucesso true
+         :mensagem "Compra registrada com sucesso!"})
 
+      ;; registra uma venda
+      (= tipo :venda)
+      (if (pode-vender? ticker quantidade)
+        (do
+          (swap! transacoes conj
+                 (assoc transacao :data (java.util.Date.)))
+          {:sucesso true
+           :mensagem "Venda registrada com sucesso!"})
+        {:sucesso false
+         :mensagem "Quantidade insuficiente de acoes."})
+
+      ;; tipo inválido
       :else
-      (println "Erro: tipo de transacao invalido."))))
+      {:sucesso false
+       :mensagem "Tipo de transacao invalido."})))
 
 
 (defn listar-transacoes-periodo [data-inicial data-final]
@@ -75,3 +89,13 @@
                (not (.before (:data transacao) data-inicial))
                (not (.after (:data transacao) data-final))))
             @transacoes))
+
+(defn calcular-valor-por-acao [precos]
+  (into {}
+        (map (fn [[ticker quantidade]]
+               [ticker
+                {:quantidade quantidade
+                 :preco-atual (get precos ticker 0)
+                 :valor-total (* quantidade
+                                 (get precos ticker 0))}])
+             (calcular-saldo-carteira))))
